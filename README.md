@@ -92,17 +92,31 @@ use one of the OCR tools above.
 
 ## Install
 
-```sh
-# This tool is local-only; there is no public repository to clone.
-# From a checkout of the source tree:
-uv run gas --help
+There is no published package yet, so install from a checkout of the source tree.
 
-# Then point it at a recording:
-uv run gas recording.mp4 -o out
+```sh
+git clone <this repository> genshin-artifact-sheet
+cd genshin-artifact-sheet
+
+# Builds an isolated environment and puts `gas` in ~/.local/bin:
+uv tool install .
+
+gas recording.mp4 -o out
 ```
 
-`uv` creates the environment and installs numpy and opencv on the first run. Without
-uv, use `python -m pip install -e .` and then call `gas` directly.
+`uv tool install .` installs numpy and opencv into a private environment and drops a
+`gas` executable in `~/.local/bin`, so it runs from any directory and does not touch
+the project checkout. If that directory is not on your `PATH` yet, uv prints exactly
+one command to fix it (`uv tool update-shell`).
+
+Other ways in, all supported:
+
+| You have | Run | `gas` on PATH? |
+| --- | --- | --- |
+| uv, just trying it out | `uv run gas recording.mp4 -o out` | no, per run |
+| pipx | `pipx install .` | yes |
+| plain python | `python -m pip install --user .` | usually, `~/.local/bin` |
+| a checkout you keep editing | `python -m pip install -e .` | yes, and edits take effect |
 
 ffmpeg has to be on `PATH`: `brew install ffmpeg` on macOS, `apt install ffmpeg` on
 Debian and Ubuntu.
@@ -110,14 +124,32 @@ Debian and Ubuntu.
 ## Usage
 
 ```sh
-uv run gas recording.mp4 -o out
+gas recording.mp4 -o out
 ```
 
 Several recordings become one continuous numbered series:
 
 ```sh
-uv run gas day1.mp4 day2.mp4 -o out
+gas day1.mp4 day2.mp4 -o out
 ```
+
+Output defaults to `out/` relative to where you run it: `artifacts_NN.png` sheets,
+an `overview.png` contact sheet of them, `index.json`, `index.html`, and
+`report.json`.
+
+### macOS: double-click launcher (optional)
+
+If you would rather pick the recording in a dialog than type a command, drop the
+shortcut on your Desktop:
+
+```sh
+./launcher/install-macos-launcher.sh
+```
+
+Then double-click **Genshin Artifact Sheets** (or drop recordings onto it). Files go
+to `<recording>-sheets` next to the recording and open in Finder when the run ends.
+It is a thin wrapper around `gas` and contains no machine-specific paths, so it works
+on any Mac that installed the tool the normal way.
 
 ### Recording tips
 

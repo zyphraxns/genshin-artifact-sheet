@@ -29,11 +29,16 @@ If the run crashed, the traceback is enough.
 ## Development
 
 ```sh
-# This tool is local-only; there is no public repository to clone.
-# From a checkout of the source tree:
-uv sync
+git clone <this repository> genshin-artifact-sheet
+cd genshin-artifact-sheet
+
+uv sync              # creates .venv with numpy and opencv
 uv run gas --help
 ```
+
+`uv sync` keeps everything inside the checkout, which is what you want while
+editing. Compare with `uv tool install .` from the README, which installs an
+isolated copy on `PATH` and should be re-run after you change the source.
 
 The package lives in `src/genshin_artifact_sheet/` and has no entry point other
 than `cli.py`:

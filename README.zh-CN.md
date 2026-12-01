@@ -78,15 +78,31 @@
 
 ## 安装
 
+目前还没有发布到包索引，从源码目录安装：
+
 ```sh
-# 这是本地工具，没有公开仓库可 clone。
-# 在源码目录里直接运行：
-uv run gas --help
-uv run gas recording.mp4 -o out
+git clone <本仓库地址> genshin-artifact-sheet
+cd genshin-artifact-sheet
+
+# 建一个独立环境，并把 gas 装到 ~/.local/bin：
+uv tool install .
+
+gas recording.mp4 -o out
 ```
 
-`uv` 会在第一次运行时建好环境、装好 numpy 和 opencv。不想用 uv 就
-`python -m pip install -e .`，之后直接调用 `gas`。
+`uv tool install .` 会把 numpy 和 opencv 装进一个私有环境，再在 `~/.local/bin`
+放一个 `gas` 可执行文件——于是在任何目录都能直接敲 `gas`，也不会污染项目目录。
+如果这个目录还不在 `PATH` 里，uv 会把该敲的命令（`uv tool update-shell`）直接
+打印出来。
+
+其他几种装法都行：
+
+| 你有什么 | 跑什么 | `gas` 在 PATH 上吗 |
+| --- | --- | --- |
+| uv，只想先试试 | `uv run gas recording.mp4 -o out` | 不在，每次都要带 `uv run` |
+| pipx | `pipx install .` | 在 |
+| 普通 python | `python -m pip install --user .` | 一般会（`~/.local/bin`） |
+| 要边改边跑 | `python -m pip install -e .` | 在，且改完立刻生效 |
 
 `PATH` 里要有 ffmpeg：macOS 用 `brew install ffmpeg`，Debian 和 Ubuntu 用
 `apt install ffmpeg`。
@@ -94,14 +110,29 @@ uv run gas recording.mp4 -o out
 ## 用法
 
 ```sh
-uv run gas recording.mp4 -o out
+gas recording.mp4 -o out
 ```
 
 多个录屏合并成一套连续编号：
 
 ```sh
-uv run gas day1.mp4 day2.mp4 -o out
+gas day1.mp4 day2.mp4 -o out
 ```
+
+不指定 `-o` 时默认输出到当前目录下的 `out/`：`artifacts_NN.png` 拼图、
+`overview.png` 总览、`index.json`、`index.html`、`report.json`。
+
+### macOS：双击启动器（可选）
+
+不想敲命令的话，把快捷方式放到桌面：
+
+```sh
+./launcher/install-macos-launcher.sh
+```
+
+之后双击桌面上的 **Genshin Artifact Sheets**（或者把录屏拖到它上面）。产物会落在
+录屏同目录的 `<录屏名>-sheets`，跑完自动打开 Finder。它只是 `gas` 外面的一层
+壳，里面没有任何本机专属路径，别人按正常方式装好工具后也能直接用。
 
 ### 录制建议
 
