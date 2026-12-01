@@ -29,6 +29,16 @@ class Entry:
     # Set by main once the median panel height is known: True when the panel
     # was captured whole (no-flavour tag) because its content filled the frame.
     untrimmed: bool = False
+    # True for a material panel that lost its cell to --drop-material. It
+    # keeps its number in the series but never becomes a sheet cell, so
+    # external "#47" references do not shift between keep/drop runs.
+    dropped: bool = False
+    # Middle frame of the hold (start + length // 2): the sample the seconds
+    # field is converted from.
+    hold_mid: int = 0
+    # 16-hex content id, filled in by main once every crop exists, so that
+    # index.json and index.html carry one shared, stable identifier.
+    fingerprint: str = ""
 
 
 def _log(message: str) -> None:
@@ -206,9 +216,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             for hold in kept:
                 trimmed, tag = crop_mod.trim(hold.frame)
                 artifact = detect.is_artifact(hold.frame)
-                if not artifact and not args.keep_material:
-                    report["materials_dropped"] += 1
-                    continue
+                drop = (not artifact) and not args.keep_material
+                # The number is reserved for EVERY hold. A dropped material
+                # keeps its slot in the series so an external "#47" always
+                # points at the same artifact, no matter whether this run
+                # kept or dropped the materials.
                 number += 1
                 entries.append(
                     Entry(
@@ -218,8 +230,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         kind="artifact" if artifact else "material",
                         crop_tag=tag,
                         image=trimmed,
+                        dropped=drop,
+                        hold_mid=hold.start + hold.length // 2,
                     )
                 )
+                if drop:
+                    report["materials_dropped"] += 1
 
             report["videos"].append(
                 {
@@ -231,7 +247,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 }
             )
 
-        if not entries:
+        kept_entries = [e for e in entries if not e.dropped]
+        if not kept_entries:
             _log(
                 "error: no artifact panels found in %s"
                 % ", ".join(os.path.basename(v) for v in args.videos)
@@ -247,14 +264,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # index says the same) instead of letting readers think a crop was
         # missed.
         if entries:
-            median_h = float(np.median([e.image.shape[0] for e in entries]))
-            for e in entries:
+            median_h = float(np.median([e.image.shape[0] for e in kept_entries]))
+            for e in kept_entries:
                 e.untrimmed = e.crop_tag == "no-flavour" and e.image.shape[0] > median_h
 
-        _log("laying out %d cells ..." % len(entries))
+        # One content fingerprint per numbered item (kept or dropped), so
+        # the same panel gets the same 16-hex id no matter the sampling fps.
+        for e in entries:
+            e.fingerprint = sheet.fingerprint(e.image)
+
+        _log("laying out %d cells ..." % len(kept_entries))
         cells = [
             sheet.Cell(image=e.image, number=e.number, untrimmed=e.untrimmed)
-            for e in entries
+            for e in kept_entries
         ]
         pages = sheet.build(cells, args.columns, args.per_sheet, args.cell_width, args.max_edge)
 
@@ -275,25 +297,51 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             thumb = sheet.overview([image for _, image in pages])
             cv2.imwrite(os.path.join(args.out, "overview.png"), thumb)
 
+        index_items = []
+        for e in entries:
+            # frame is the raw sampling index; seconds is what a human can
+            # actually point at on a player timeline (frame / fps).
+            item = {
+                "number": e.number,
+                "kind": e.kind,
+                "source": e.source,
+                "frame": e.frame_index,
+                "seconds": round(e.hold_mid / args.fps, 2),
+                "fingerprint": e.fingerprint,
+                "crop": e.crop_tag,
+                "untrimmed": e.untrimmed,
+            }
+            if e.dropped:
+                # No cell was built for it, but it still owns its number.
+                item["dropped"] = True
+            index_items.append(item)
         index = {
             "generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "panel": report["panel"],
+            "fps": args.fps,
             "count": len(entries),
             "pages": report["pages"],
-            "items": [
-                {
-                    "number": e.number,
-                    "kind": e.kind,
-                    "source": e.source,
-                    "frame": e.frame_index,
-                    "crop": e.crop_tag,
-                    "untrimmed": e.untrimmed,
-                }
-                for e in entries
-            ],
+            "items": index_items,
         }
         with open(os.path.join(args.out, "index.json"), "w", encoding="utf-8") as handle:
             json.dump(index, handle, ensure_ascii=False, indent=2)
+
+        # Single-file HTML browser of the same series; thumbnails are data
+        # URIs so the file opens with no sibling assets or network.
+        sheet.render_index_html(
+            [
+                {
+                    "number": e.number,
+                    "kind": e.kind,
+                    "seconds": round(e.hold_mid / args.fps, 2),
+                    "fingerprint": e.fingerprint,
+                    "dropped": e.dropped,
+                    "_image": None if e.dropped else e.image,
+                }
+                for e in entries
+            ],
+            args.out,
+        )
 
         # Self-report the two situations that can silently cost the run a panel:
         # cells built from holds of 2 frames or fewer (lost at lower sampling
@@ -303,16 +351,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if seen is not None:
             suspected += seen.gate_mismatches
 
-        report["cells"] = len(entries)
+        report["cells"] = len(kept_entries)
         report["suspected_misses"] = suspected
         report["elapsed_seconds"] = round(time.time() - started, 1)
         with open(os.path.join(args.out, "report.json"), "w", encoding="utf-8") as handle:
             json.dump(report, handle, ensure_ascii=False, indent=2)
 
-        artifacts = sum(1 for e in entries if e.kind == "artifact")
+        artifacts = sum(1 for e in kept_entries if e.kind == "artifact")
         _log("")
         _log("done in %.1fs" % report["elapsed_seconds"])
-        _log("  %d panels (%d artifacts, %d material)" % (len(entries), artifacts, len(entries) - artifacts))
+        _log(
+            "  %d cells (%d artifacts, %d material)" %
+            (len(kept_entries), artifacts, len(kept_entries) - artifacts)
+        )
+        if report["materials_dropped"]:
+            _log(
+                "  %d material slots dropped from the sheets (numbers reserved)"
+                % report["materials_dropped"]
+            )
         _log("  %d sheets -> %s" % (len(pages), os.path.abspath(args.out)))
         if report["duplicates_dropped"]:
             _log("  %d duplicate holds dropped" % report["duplicates_dropped"])
