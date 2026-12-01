@@ -4,23 +4,9 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Added
-
-- An optional macOS double-click launcher (`launcher/`): pick or drop recordings,
-  sheets land next to the recording and open in Finder. It calls whatever `gas` is
-  on `PATH` and contains no machine-specific paths, so it works for anyone who
-  installed the tool normally.
-
-### Changed
-
-- Install docs now cover a real user instead of only a source checkout:
-  `uv tool install .` (writes `gas` to `~/.local/bin`), plus `pipx`, `pip install
-  --user` and `pip install -e .` for editing. `CONTRIBUTING.md` keeps the
-  `uv sync` route for development.
-
 ## [0.2.0] - 2026-12-01
+
+First public release.
 
 ### Fixed
 
@@ -43,6 +29,10 @@ All notable changes to this project are recorded here. The format follows
 - `--drop-material` now keeps numbering stable: material slots stay reserved and are
   recorded with `dropped: true` in `index.json`, so “#47” means the same artifact.
 - The `--dedup-ratio` flag was removed; use `--keep-duplicates` to disable dedup.
+- Install docs address a real user rather than only a source checkout: `uv tool install
+  .` (writes `gas` to `~/.local/bin`), plus `pipx`, `pip install --user`, and
+  `pip install -e .` for editing. `CONTRIBUTING.md` keeps the `uv sync` route for
+  development.
 
 ### Added
 
@@ -53,6 +43,12 @@ All notable changes to this project are recorded here. The format follows
 - `report.json` records `suspected_misses` for suspicious overlaps when joining clips.
 - README (EN/中文) and CONTRIBUTING now document the fps semantics, numbering rules,
   and the seam limitation instead of a dead clone link.
+- An optional macOS double-click launcher (`launcher/`): pick or drop recordings, sheets
+  land next to the recording and open in Finder. It calls whatever `gas` is on `PATH`
+  and contains no machine-specific paths, so it works for anyone who installed the tool
+  normally.
+- A CI workflow that installs the package and exercises the CLI on Linux, macOS and
+  Windows, for Python 3.9 and 3.12.
 
 ### Known gaps
 
@@ -62,7 +58,7 @@ All notable changes to this project are recorded here. The format follows
 
 ## [0.1.0] - 2026-12-01
 
-First release.
+Internal milestone, never published: the tool worked, but only against one recording.
 
 ### Added
 
