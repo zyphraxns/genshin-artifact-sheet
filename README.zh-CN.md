@@ -186,8 +186,9 @@ gas day1.mp4 day2.mp4 -o out
   半格仍可能漏过。`report.json` 会记 `suspected_misses`，拼视频时请看总览页核对。
 - 剧情描述是故意裁掉的；因内容撑满面板而整块保留的格子会带 `*` 标记，并在
   `index.json` 里标 `untrimmed: true`。
-- 只在 macOS 上、用一份 GeForce NOW 录的 1920×1200 视频验证过。代码不依赖系统，
-  Linux 和 Windows 应该也能跑，但还没人试过。
+- 端到端只在 macOS 上、用一份 GeForce NOW 录的 1920×1200 视频验证过。CI 会在
+  Linux / macOS / Windows 上安装并跑一遍 CLI，但真实录屏只走过 macOS，所以其他平台
+  上的几何结果未经验证。来自 Linux 或 Windows 的报告确实是新信息。
 
 ## 许可
 

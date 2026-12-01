@@ -12,6 +12,7 @@ Nothing is read, so nothing can be misread.
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.9%2B-blue.svg" alt="Python 3.9 or newer"></a>
+  <a href="https://github.com/zyphraxns/genshin-artifact-sheet/actions/workflows/ci.yml"><img src="https://github.com/zyphraxns/genshin-artifact-sheet/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="README.zh-CN.md">中文说明</a>
 </p>
 
@@ -214,8 +215,10 @@ in and does not sort afterwards.
   clips.
 - The lore text is cut deliberately; a cell kept whole because its content filled the
   frame is marked with `*` and `untrimmed: true` in `index.json`.
-- Tested on macOS with one 1920×1200 recording captured through GeForce NOW. Linux and
-  Windows should work, since nothing here depends on the OS, but nobody has tried yet.
+- Tested end to end on macOS with one 1920×1200 recording captured through GeForce NOW.
+  CI installs the package and runs the CLI on Linux, macOS and Windows, but a real
+  recording has only been through the macOS run, so the geometry on other platforms is
+  unproven. A report from Linux or Windows is genuinely new information.
 
 ## License
 
