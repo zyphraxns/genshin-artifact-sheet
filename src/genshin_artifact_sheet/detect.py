@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 import cv2
 import numpy as np
@@ -64,9 +64,8 @@ class Hold:
     coarse: Optional[np.ndarray] = field(default=None, repr=False)
     # True when this hold is short and sits on a recording seam (first hold of
     # a non-first file, or last hold of a non-last file), so the capture may
-    # have cut its panel off. The merge self-reports such holds in
-    # suspected_misses; when a complete version of the same panel arrives from
-    # a sibling recording, the sheet prefers that frame over the truncated one.
+    # have cut its panel off. The CLI self-reports such holds in the
+    # suspected-miss count of report.json.
     boundary_short: bool = field(default=False, repr=False)
 
 
@@ -187,12 +186,6 @@ class Deduplicator:
         # Kept holds that are short and sit on a recording seam; the prime
         # suspects for a silently truncated artifact.
         self._short_boundary: List[Hold] = []
-        # id(short seam hold) -> (video position, hold) of the longer cross-file
-        # version of the same panel, sighted later and dropped as its
-        # duplicate, so the sheet can show the complete panel instead of the
-        # half. The position is the 0-based index into the video list the CLI
-        # passed the frames through in.
-        self._complete_version: "dict[int, Tuple[int, Hold]]" = {}
 
     def begin_file(self, is_first: bool = True, is_last: bool = True) -> None:
         """Advance to the next video and remember whether it touches a seam."""
@@ -219,12 +212,6 @@ class Deduplicator:
             hold.boundary_short = True
             self._short_boundary.append(hold)
 
-    def complete_version(self, hold: Hold) -> Optional[Tuple[int, Hold]]:
-        """Longer cross-file version of a seam-truncated panel, when one was
-        sighted and dropped as this hold's duplicate: ``(file index, hold)``,
-        or None when the short hold is the only sighting of the panel."""
-        return self._complete_version.get(id(hold))
-
     def offer(self, hold: Hold) -> bool:
         """Return True when this hold is new and should become a cell."""
         hold.coarse = coarse(hold.frame)
@@ -234,14 +221,6 @@ class Deduplicator:
                 continue
             if strong_diff_ratio(hold.frame, other.frame) <= self.ratio:
                 duplicate = True
-                if (
-                    other.boundary_short
-                    and hold.length > other.length
-                    and other_file != self._file_index
-                ):
-                    # A truncated seam cell was already kept from another file
-                    # and this longer sighting is its complete version.
-                    self._complete_version[id(other)] = (self._file_index - 1, hold)
                 break
             if other_file != self._file_index:
                 self._gate_mismatches += 1

@@ -25,7 +25,6 @@ class Entry:
     kind: str
     crop_tag: str
     image: object
-    hold: "detect.Hold" = None
 
 
 def _log(message: str) -> None:
@@ -151,10 +150,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         report["duplicates_dropped"] += duplicates
 
         # The first/last kept hold of a recording that sits mid-run lands on a
-        # seam; a short one is likely a panel the capture cut off. Mark it so
-        # a complete sighting from a sibling recording can stand in for it, and
-        # count it as a suspected miss candidate (it disappears at lower
-        # sampling rates).
+        # seam; a short one is likely a panel the capture cut off, so mark it
+        # for the suspected-miss self-report (it disappears at lower sampling
+        # rates).
         if seen is not None:
             for pos, hold in enumerate(kept):
                 seen.note_short_boundary(hold, pos == 0, pos == len(kept) - 1)
@@ -163,18 +161,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
 
         for hold in kept:
-            frame = hold.frame
-            source = os.path.basename(path)
-            if seen is not None:
-                complete = seen.complete_version(hold)
-                if complete is not None:
-                    # This cell is a half panel cut off at a seam and a sibling
-                    # recording shows the whole thing: prefer the complete one.
-                    complete_index, complete_hold = complete
-                    frame = complete_hold.frame
-                    source = os.path.basename(args.videos[complete_index])
-            trimmed, tag = crop_mod.trim(frame)
-            artifact = detect.is_artifact(frame)
+            trimmed, tag = crop_mod.trim(hold.frame)
+            artifact = detect.is_artifact(hold.frame)
             if not artifact and not args.keep_material:
                 report["materials_dropped"] += 1
                 continue
@@ -182,12 +170,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             entries.append(
                 Entry(
                     number=number,
-                    source=source,
+                    source=os.path.basename(path),
                     frame_index=hold.start,
                     kind="artifact" if artifact else "material",
                     crop_tag=tag,
                     image=trimmed,
-                    hold=hold,
                 )
             )
 
