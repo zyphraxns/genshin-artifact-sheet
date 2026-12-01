@@ -1,6 +1,15 @@
+# Output and scratch
 out/
 tmp/
+
+# Python
 __pycache__/
 *.pyc
 .venv/
+*.egg-info/
+build/
+dist/
+
+# Tooling / editor
 .DS_Store
+.orchestrator/

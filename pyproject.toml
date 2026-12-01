@@ -6,10 +6,26 @@ readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
 authors = [{ name = "zyphraxns" }]
+keywords = ["genshin-impact", "artifact", "contact-sheet", "screenshot", "ffmpeg", "opencv"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+]
 dependencies = [
     "numpy",
     "opencv-python-headless>=4.5",
 ]
+
+[project.urls]
+Homepage = "https://github.com/zyphraxns/genshin-artifact-sheet"
+Issues = "https://github.com/zyphraxns/genshin-artifact-sheet/issues"
+Changelog = "https://github.com/zyphraxns/genshin-artifact-sheet/blob/main/CHANGELOG.md"
 
 [project.scripts]
 gas = "genshin_artifact_sheet.cli:main"
@@ -20,3 +36,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/genshin_artifact_sheet"]
+
+[tool.hatch.build.targets.sdist]
+# README screenshots are for the GitHub page; they would only bloat the archive.
+exclude = ["/docs"]

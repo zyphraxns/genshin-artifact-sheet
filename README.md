@@ -6,7 +6,7 @@ Nothing is read, so nothing can be misread.
 </p>
 
 <p align="center">
-  <img src="docs/sheet-page.png" alt="An output sheet: numbered artifact detail panels in a grid" width="880">
+  <img src="docs/sheet-page.png" alt="An output sheet: six numbered artifact detail panels in a 3-column grid, page 1 of 15" width="880">
 </p>
 
 <p align="center">
@@ -21,12 +21,12 @@ Nothing is read, so nothing can be misread.
 
 ## What you get
 
-One recording of 90 artifacts came out as 15 sheets like the one above. Every cell
-carries a number in the order the artifacts appeared, so two people can talk about
-"#47" and mean the same thing.
+One recording of a 90-entry inventory came out as 15 sheets like the one above — 88
+artifacts and 2 enhancement materials. Every cell carries a number in the order the
+entries appeared, so two people can talk about "#47" and mean the same thing.
 
 <p align="center">
-  <img src="docs/sheet-overview.png" alt="Sheet thumbnails in a grid: the whole 90-artifact recording seen at once" width="880">
+  <img src="docs/sheet-overview.png" alt="Sheet thumbnails in a grid: 15 pages covering the whole 90-entry recording at a glance" width="880">
 </p>
 
 Next to the sheets, the output directory holds:
@@ -95,7 +95,7 @@ use one of the OCR tools above.
 There is no published package yet, so install from a checkout of the source tree.
 
 ```sh
-git clone <this repository> genshin-artifact-sheet
+git clone https://github.com/zyphraxns/genshin-artifact-sheet
 cd genshin-artifact-sheet
 
 # Builds an isolated environment and puts `gas` in ~/.local/bin:
@@ -153,9 +153,17 @@ on any Mac that installed the tool the normal way.
 
 ### Recording tips
 
+**The one that matters: open every artifact.** The tool watches the detail panel on
+the right, and that panel only changes when you select an artifact — clicking it is
+what puts the main stat, substats and set bonus on screen. Scrolling the grid without
+selecting anything leaves the same panel in place the whole time, so the run finds one
+artifact instead of ninety. Go through them one at a time, letting each detail panel
+finish drawing before you move to the next.
+
 - Keep a window size you will keep using. The panel is detected automatically, but a
   stable window avoids surprises.
-- Scroll steadily and let each artifact rest for about half a second.
+- Work down the list in one direction. Do not skip around, and do not come back later.
+- Let each detail panel rest for about half a second before selecting the next one.
 - Keep the artifact detail panel open on the right. The grid alone is not enough.
 - 1600×900 or larger is recommended.
 

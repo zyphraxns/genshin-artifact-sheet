@@ -29,7 +29,7 @@ If the run crashed, the traceback is enough.
 ## Development
 
 ```sh
-git clone <this repository> genshin-artifact-sheet
+git clone https://github.com/zyphraxns/genshin-artifact-sheet
 cd genshin-artifact-sheet
 
 uv sync              # creates .venv with numpy and opencv
@@ -68,9 +68,18 @@ than `cli.py`:
 
 ## Tests
 
-There is no test suite yet. If you want to add one, a short recording that covers
-the awkward cases is the useful fixture: a five-line 4-piece bonus, a single-line
-1-piece, a panel that rests for only 2 frames, and the same artifact shown twice.
+CI runs on Linux, macOS and Windows for Python 3.9 and 3.12, and checks only that the
+package installs, imports, and that the CLI starts and fails cleanly:
+
+- `gas --version`, `gas --help`
+- a missing input file prints `error: ...` and exits 1, with no traceback
+
+That is the whole automation, on purpose. The behaviour that actually matters is
+geometric, and a fixture recording would be a multi-megabyte binary in the repository
+for a test that is slow and flaky on a shared runner. If you want to add a real suite,
+a short clip covering the awkward cases is the useful fixture: a five-line 4-piece
+bonus, a single-line 1-piece, a panel that rests for only 2 frames, and the same
+artifact shown twice.
 
 ## Pull requests
 
@@ -86,6 +95,9 @@ sheet. Say what you measured, not that it looks better.
 检测到的面板矩形、坏掉那一格的截图。加 `--panel` 手动指定矩形后能复现再提，会更
 好查。
 
-代码在 `src/genshin_artifact_sheet/`，没有测试套件。想加的话，一段覆盖极端情况的
-短录屏就是最好的 fixture：五行 4 件套、单行 1 件套、只停 4 帧的面板、同一件出现
-两次。
+代码在 `src/genshin_artifact_sheet/`。CI 在 Linux / macOS / Windows 上、Python 3.9 与
+3.12 各跑一遍，只验证装得上、导得进、`gas --version` 和 `gas --help` 能跑、缺文件时
+输出 `error:` 而不是 traceback。真正要紧的那些行为是几何相关的，拿一段录屏当 fixture
+意味着往仓库里塞几十兆二进制、换一个又慢又容易在共享 runner 上抖的测试，所以没做。
+想加的话，一段覆盖极端情况的短录屏就是最好的起手式：五行 4 件套、单行 1 件套、只停
+2 帧的面板、同一件出现两次。
