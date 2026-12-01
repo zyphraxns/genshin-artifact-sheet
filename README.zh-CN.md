@@ -12,6 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT 许可证"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.9%2B-blue.svg" alt="Python 3.9 或更新"></a>
+  <a href="https://github.com/zyphraxns/genshin-artifact-sheet/actions/workflows/ci.yml"><img src="https://github.com/zyphraxns/genshin-artifact-sheet/actions/workflows/ci.yml/badge.svg" alt="CI 状态"></a>
   <a href="README.md">English</a>
 </p>
 
