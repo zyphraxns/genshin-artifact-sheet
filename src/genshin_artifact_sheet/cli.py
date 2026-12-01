@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
 import cv2
+import numpy as np
 
 from . import __version__
 from . import crop as crop_mod
@@ -25,6 +26,9 @@ class Entry:
     kind: str
     crop_tag: str
     image: object
+    # Set by main once the median panel height is known: True when the panel
+    # was captured whole (no-flavour tag) because its content filled the frame.
+    untrimmed: bool = False
 
 
 def _log(message: str) -> None:
@@ -44,12 +48,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="panel rectangle as X,Y,W,H; detected automatically when omitted",
     )
     parser.add_argument("--fps", type=float, default=15.0, help="sampling rate (default: 15)")
-    parser.add_argument("--columns", type=int, default=4, help="columns per sheet (default: 4)")
+    parser.add_argument("--columns", type=int, default=3, help="columns per sheet (default: 3)")
     parser.add_argument(
-        "--per-sheet", type=int, default=8, help="cells per sheet (default: 8)"
+        "--per-sheet", type=int, default=6, help="cells per sheet (default: 6)"
     )
     parser.add_argument(
-        "--cell-width", type=int, default=460, help="cell width in pixels (default: 460)"
+        "--cell-width", type=int, default=492, help="cell width in pixels (default: 492)"
     )
     parser.add_argument(
         "--max-edge",
@@ -237,8 +241,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     _log("  debug frame saved to %s" % target)
             return 1
 
+        # A "no-flavour" panel was kept at full captured height because no
+        # flavour line sat above the bottom bar. Those blocks are visibly
+        # chunkier than the median cell, so flag them (strip shows a *, the
+        # index says the same) instead of letting readers think a crop was
+        # missed.
+        if entries:
+            median_h = float(np.median([e.image.shape[0] for e in entries]))
+            for e in entries:
+                e.untrimmed = e.crop_tag == "no-flavour" and e.image.shape[0] > median_h
+
         _log("laying out %d cells ..." % len(entries))
-        cells = [sheet.Cell(image=e.image, number=e.number) for e in entries]
+        cells = [
+            sheet.Cell(image=e.image, number=e.number, untrimmed=e.untrimmed)
+            for e in entries
+        ]
         pages = sheet.build(cells, args.columns, args.per_sheet, args.cell_width, args.max_edge)
 
         for index, (first, image) in enumerate(pages):
@@ -254,7 +271,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 }
             )
 
-        if not args.no_overview and len(pages) > 1:
+        if not args.no_overview:
             thumb = sheet.overview([image for _, image in pages])
             cv2.imwrite(os.path.join(args.out, "overview.png"), thumb)
 
@@ -270,6 +287,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     "source": e.source,
                     "frame": e.frame_index,
                     "crop": e.crop_tag,
+                    "untrimmed": e.untrimmed,
                 }
                 for e in entries
             ],

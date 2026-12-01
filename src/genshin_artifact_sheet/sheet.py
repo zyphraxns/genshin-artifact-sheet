@@ -24,12 +24,21 @@ NUMBER_BGR = (255, 255, 255)
 GAP = 8
 PADDING = 10
 BORDER_BGR = (120, 120, 120)
+FOOTER_HEIGHT = 40
+FOOTER_BGR = (45, 45, 45)
+FOOTER_TEXT_BGR = (255, 255, 255)
+FOOTER_SCALE = 0.55
 
 
 @dataclass
 class Cell:
     image: np.ndarray
     number: int
+    # True when the crop step left the panel uncut (no-flavour tag, full
+    # captured height). The strip shows a * next to the number and the
+    # index.json field says the same, so the chunkier block is not mistaken
+    # for a missed crop.
+    untrimmed: bool = False
 
 
 def _resize_to_width(image: np.ndarray, width: int) -> np.ndarray:
@@ -44,6 +53,8 @@ def _cell(cell: Cell, width: int) -> np.ndarray:
     body = _resize_to_width(cell.image, width)
     strip = np.full((STRIP_HEIGHT, width, 3), STRIP_BGR, dtype=np.uint8)
     text = "#%d" % cell.number
+    if cell.untrimmed:
+        text += " *"
     cv2.putText(
         strip,
         text,
@@ -57,8 +68,13 @@ def _cell(cell: Cell, width: int) -> np.ndarray:
     return np.vstack([strip, body])
 
 
-def compose(cells: Sequence[Cell], columns: int, cell_width: int) -> np.ndarray:
-    """Arrange cells into one sheet image."""
+def compose(
+    cells: Sequence[Cell],
+    columns: int,
+    cell_width: int,
+    footer: str = "",
+) -> np.ndarray:
+    """Arrange cells into one sheet image, with an optional footer band."""
     if not cells:
         raise ValueError("nothing to compose")
 
@@ -67,7 +83,8 @@ def compose(cells: Sequence[Cell], columns: int, cell_width: int) -> np.ndarray:
     row_heights = [max(t.shape[0] for t in row) for row in rows]
 
     canvas_w = PADDING * 2 + columns * cell_width + (columns - 1) * GAP
-    canvas_h = PADDING * 2 + sum(row_heights) + (len(rows) - 1) * GAP
+    footer_band = FOOTER_HEIGHT if footer else 0
+    canvas_h = PADDING * 2 + sum(row_heights) + (len(rows) - 1) * GAP + footer_band
     canvas = np.full((canvas_h, canvas_w, 3), 255, dtype=np.uint8)
 
     y = PADDING
@@ -83,6 +100,19 @@ def compose(cells: Sequence[Cell], columns: int, cell_width: int) -> np.ndarray:
                 1,
             )
         y += height + GAP
+
+    if footer_band:
+        canvas[-footer_band:, :] = FOOTER_BGR
+        cv2.putText(
+            canvas,
+            footer,
+            (PADDING, canvas_h - footer_band + 28),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            FOOTER_SCALE,
+            FOOTER_TEXT_BGR,
+            1,
+            cv2.LINE_AA,
+        )
     return canvas
 
 
@@ -109,10 +139,18 @@ def build(
 ) -> List[Tuple[int, np.ndarray]]:
     """Split cells into sheets; returns [(first number, sheet image)]."""
     out: List[Tuple[int, np.ndarray]] = []
+    total_pages = max(1, (len(cells) + per_sheet - 1) // per_sheet)
     for start in range(0, len(cells), per_sheet):
         chunk = cells[start : start + per_sheet]
-        sheet = compose(chunk, columns, cell_width)
-        out.append((chunk[0].number, fit_long_edge(sheet, max_edge)))
+        footer = "Page %d/%d | items %d-%d of %d" % (
+            start // per_sheet + 1,
+            total_pages,
+            chunk[0].number,
+            chunk[-1].number,
+            len(cells),
+        )
+        sheet_image = compose(chunk, columns, cell_width, footer)
+        out.append((chunk[0].number, fit_long_edge(sheet_image, max_edge)))
     return out
 
 
