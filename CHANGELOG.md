@@ -4,6 +4,27 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Two artifacts that look alike but differ in one substat line were merged into a
+  single cell. The hold detector now re-checks the identity band *inside* a still run
+  and splits it the moment the panel actually changes, so a run of nearly identical
+  artifacts no longer collapses. The same criterion replaces the old whole-band ratio
+  in deduplication, which was also merging panels that differed by a single line
+  (measured: two different artifacts read 0.0034 against a 0.0045 threshold).
+  On the reference recording this recovers 9 cells, 90 → 99.
+
+  The criterion is the peak concentration of changed pixels in a 12×12 window rather
+  than their share of the whole band: a changed substat puts ~80–100% of one small
+  window into motion, while encoder drift never exceeds ~31% of any window.
+
+### Changed
+
+- The reference recording's true panel count is 99 (97 artifacts + 2 materials), so
+  the default 3×6 layout now produces 17 sheets instead of 15.
+
 ## [0.2.0] - 2026-12-01
 
 First public release.

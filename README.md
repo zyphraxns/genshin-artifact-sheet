@@ -22,12 +22,12 @@ Nothing is read, so nothing can be misread.
 
 ## What you get
 
-One recording of a 90-entry inventory came out as 15 sheets like the one above — 88
+One recording of a 99-entry inventory came out as 17 sheets like the one above — 97
 artifacts and 2 enhancement materials. Every cell carries a number in the order the
 entries appeared, so two people can talk about "#47" and mean the same thing.
 
 <p align="center">
-  <img src="docs/sheet-overview.png" alt="Sheet thumbnails in a grid: 15 pages covering the whole 90-entry recording at a glance" width="880">
+  <img src="docs/sheet-overview.png" alt="Sheet thumbnails in a grid: 17 pages covering the whole 99-entry recording at a glance" width="880">
 </p>
 
 Next to the sheets, the output directory holds:
