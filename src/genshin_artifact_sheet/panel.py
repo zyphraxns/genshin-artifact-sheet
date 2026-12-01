@@ -100,6 +100,22 @@ def calibrate(path: str, samples: int = 25) -> Rect:
     )
 
 
+def grab_middle_frame(path: str) -> Optional[np.ndarray]:
+    """Read one raw frame near the middle of a video, for saving a debug image when detection fails."""
+    cap = cv2.VideoCapture(path)
+    if not cap.isOpened():
+        return None
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    target = total // 2 if total > 1 else 0
+    cap.set(cv2.CAP_PROP_POS_FRAMES, target)
+    ok, frame = cap.read()
+    if not ok:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        ok, frame = cap.read()
+    cap.release()
+    return frame if ok else None
+
+
 def parse_rect(text: str) -> Rect:
     parts = [p.strip() for p in text.replace("x", ",").split(",") if p.strip()]
     if len(parts) != 4:

@@ -103,8 +103,28 @@ def process_video(
     return kept, found, duplicates
 
 
+def _save_debug_frame(out_dir: str, path: str) -> Optional[str]:
+    """Save a raw mid-video frame so a failed detection can be inspected."""
+    frame = panel.grab_middle_frame(path)
+    if frame is None:
+        return None
+    target = os.path.join(out_dir, "debug-frame-%s.png" % os.path.basename(path))
+    cv2.imwrite(target, frame)
+    return target
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
+
+    for flag, value in (
+        ("--fps", args.fps),
+        ("--columns", args.columns),
+        ("--per-sheet", args.per_sheet),
+        ("--cell-width", args.cell_width),
+    ):
+        if value <= 0:
+            _log("error: %s must be a positive value, got %s" % (flag, value))
+            return 2
 
     missing = [p for p in args.videos if not os.path.exists(p)]
     if missing:
@@ -113,149 +133,183 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     started = time.time()
     os.makedirs(args.out, exist_ok=True)
+    try:
+        entries: List[Entry] = []
+        report = {
+            "tool": "genshin-artifact-sheet",
+            "version": __version__,
+            "videos": [],
+            "panel": None,
+            "cells": 0,
+            "duplicates_dropped": 0,
+            "materials_dropped": 0,
+            "pages": [],
+        }
 
-    entries: List[Entry] = []
-    report = {
-        "tool": "genshin-artifact-sheet",
-        "version": __version__,
-        "videos": [],
-        "panel": None,
-        "cells": 0,
-        "duplicates_dropped": 0,
-        "materials_dropped": 0,
-        "pages": [],
-    }
+        seen = None if args.keep_duplicates else detect.Deduplicator()
 
-    seen = None if args.keep_duplicates else detect.Deduplicator()
+        number = 0
+        short_cells = 0
+        for idx, path in enumerate(args.videos):
+            _log("[%s]" % os.path.basename(path))
+            if args.panel:
+                rect = panel.parse_rect(args.panel)
+                frame_w, frame_h = video.probe_size(path)
+                if (
+                    rect[0] < 0
+                    or rect[1] < 0
+                    or rect[0] + rect[2] > frame_w
+                    or rect[1] + rect[3] > frame_h
+                ):
+                    _log(
+                        "error: panel %s exceeds video %dx%d in %s"
+                        % (rect, frame_w, frame_h, os.path.basename(path))
+                    )
+                    return 2
+                _log("  panel %s (given)" % (rect,))
+            else:
+                try:
+                    rect = panel.calibrate(path)
+                except RuntimeError as exc:
+                    target = _save_debug_frame(args.out, path)
+                    _log("error: %s" % exc)
+                    if target:
+                        _log("  debug frame saved to %s" % target)
+                    return 1
+                _log("  panel %s (detected)" % (rect,))
+            if report["panel"] is None:
+                report["panel"] = list(rect)
 
-    number = 0
-    short_cells = 0
-    for idx, path in enumerate(args.videos):
-        _log("[%s]" % os.path.basename(path))
-        if args.panel:
-            rect = panel.parse_rect(args.panel)
-            _log("  panel %s (given)" % (rect,))
-        else:
-            rect = panel.calibrate(path)
-            _log("  panel %s (detected)" % (rect,))
-        if report["panel"] is None:
-            report["panel"] = list(rect)
+            if seen is not None:
+                seen.begin_file(idx == 0, idx == len(args.videos) - 1)
+            kept, found, duplicates = process_video(
+                path, rect, args.fps, args.keep_duplicates, seen
+            )
+            _log("  %d holds, %d new, %d duplicate" % (found, len(kept), duplicates))
+            report["duplicates_dropped"] += duplicates
 
-        if seen is not None:
-            seen.begin_file(idx == 0, idx == len(args.videos) - 1)
-        kept, found, duplicates = process_video(
-            path, rect, args.fps, args.keep_duplicates, seen
-        )
-        _log("  %d holds, %d new, %d duplicate" % (found, len(kept), duplicates))
-        report["duplicates_dropped"] += duplicates
-
-        # The first/last kept hold of a recording that sits mid-run lands on a
-        # seam; a short one is likely a panel the capture cut off, so mark it
-        # for the suspected-miss self-report (it disappears at lower sampling
-        # rates).
-        if seen is not None:
-            for pos, hold in enumerate(kept):
-                seen.note_short_boundary(hold, pos == 0, pos == len(kept) - 1)
-        short_cells += sum(
-            1 for hold in kept if hold.length <= detect.Deduplicator.SEAM_SHORT
-        )
-
-        for hold in kept:
-            trimmed, tag = crop_mod.trim(hold.frame)
-            artifact = detect.is_artifact(hold.frame)
-            if not artifact and not args.keep_material:
-                report["materials_dropped"] += 1
-                continue
-            number += 1
-            entries.append(
-                Entry(
-                    number=number,
-                    source=os.path.basename(path),
-                    frame_index=hold.start,
-                    kind="artifact" if artifact else "material",
-                    crop_tag=tag,
-                    image=trimmed,
-                )
+            # The first/last kept hold of a recording that sits mid-run lands on a
+            # seam; a short one is likely a panel the capture cut off, so mark it
+            # for the suspected-miss self-report (it disappears at lower sampling
+            # rates).
+            if seen is not None:
+                for pos, hold in enumerate(kept):
+                    seen.note_short_boundary(hold, pos == 0, pos == len(kept) - 1)
+            short_cells += sum(
+                1 for hold in kept if hold.length <= detect.Deduplicator.SEAM_SHORT
             )
 
-        report["videos"].append(
-            {
-                "file": os.path.basename(path),
-                "panel": list(rect),
-                "holds": found,
-                "kept": len(kept),
-                "duplicates": duplicates,
-            }
-        )
+            for hold in kept:
+                trimmed, tag = crop_mod.trim(hold.frame)
+                artifact = detect.is_artifact(hold.frame)
+                if not artifact and not args.keep_material:
+                    report["materials_dropped"] += 1
+                    continue
+                number += 1
+                entries.append(
+                    Entry(
+                        number=number,
+                        source=os.path.basename(path),
+                        frame_index=hold.start,
+                        kind="artifact" if artifact else "material",
+                        crop_tag=tag,
+                        image=trimmed,
+                    )
+                )
 
-    if not entries:
-        _log("error: no artifact panels found; is this really an inventory recording?")
+            report["videos"].append(
+                {
+                    "file": os.path.basename(path),
+                    "panel": list(rect),
+                    "holds": found,
+                    "kept": len(kept),
+                    "duplicates": duplicates,
+                }
+            )
+
+        if not entries:
+            _log(
+                "error: no artifact panels found in %s"
+                % ", ".join(os.path.basename(v) for v in args.videos)
+            )
+            for target in (_save_debug_frame(args.out, v) for v in args.videos):
+                if target:
+                    _log("  debug frame saved to %s" % target)
+            return 1
+
+        _log("laying out %d cells ..." % len(entries))
+        cells = [sheet.Cell(image=e.image, number=e.number) for e in entries]
+        pages = sheet.build(cells, args.columns, args.per_sheet, args.cell_width, args.max_edge)
+
+        for index, (first, image) in enumerate(pages):
+            name = "artifacts_%02d.png" % index
+            target = os.path.join(args.out, name)
+            cv2.imwrite(target, image)
+            report["pages"].append(
+                {
+                    "file": name,
+                    "first_number": first,
+                    "width": int(image.shape[1]),
+                    "height": int(image.shape[0]),
+                }
+            )
+
+        if not args.no_overview and len(pages) > 1:
+            thumb = sheet.overview([image for _, image in pages])
+            cv2.imwrite(os.path.join(args.out, "overview.png"), thumb)
+
+        index = {
+            "generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "panel": report["panel"],
+            "count": len(entries),
+            "pages": report["pages"],
+            "items": [
+                {
+                    "number": e.number,
+                    "kind": e.kind,
+                    "source": e.source,
+                    "frame": e.frame_index,
+                    "crop": e.crop_tag,
+                }
+                for e in entries
+            ],
+        }
+        with open(os.path.join(args.out, "index.json"), "w", encoding="utf-8") as handle:
+            json.dump(index, handle, ensure_ascii=False, indent=2)
+
+        # Self-report the two situations that can silently cost the run a panel:
+        # cells built from holds of 2 frames or fewer (lost at lower sampling
+        # rates), plus cross-file candidate pairs that passed the coarse gate yet
+        # read as different in the decisive comparison.
+        suspected = short_cells
+        if seen is not None:
+            suspected += seen.gate_mismatches
+
+        report["cells"] = len(entries)
+        report["suspected_misses"] = suspected
+        report["elapsed_seconds"] = round(time.time() - started, 1)
+        with open(os.path.join(args.out, "report.json"), "w", encoding="utf-8") as handle:
+            json.dump(report, handle, ensure_ascii=False, indent=2)
+
+        artifacts = sum(1 for e in entries if e.kind == "artifact")
+        _log("")
+        _log("done in %.1fs" % report["elapsed_seconds"])
+        _log("  %d panels (%d artifacts, %d material)" % (len(entries), artifacts, len(entries) - artifacts))
+        _log("  %d sheets -> %s" % (len(pages), os.path.abspath(args.out)))
+        if report["duplicates_dropped"]:
+            _log("  %d duplicate holds dropped" % report["duplicates_dropped"])
+        if suspected:
+            _log("  %d suspected misses self-reported in report.json" % suspected)
+        return 0
+    except video.FFmpegMissing as exc:
+        _log("error: %s" % exc)
         return 1
-
-    _log("laying out %d cells ..." % len(entries))
-    cells = [sheet.Cell(image=e.image, number=e.number) for e in entries]
-    pages = sheet.build(cells, args.columns, args.per_sheet, args.cell_width, args.max_edge)
-
-    for index, (first, image) in enumerate(pages):
-        name = "artifacts_%02d.png" % index
-        target = os.path.join(args.out, name)
-        cv2.imwrite(target, image)
-        report["pages"].append(
-            {
-                "file": name,
-                "first_number": first,
-                "width": int(image.shape[1]),
-                "height": int(image.shape[0]),
-            }
-        )
-
-    if not args.no_overview and len(pages) > 1:
-        thumb = sheet.overview([image for _, image in pages])
-        cv2.imwrite(os.path.join(args.out, "overview.png"), thumb)
-
-    index = {
-        "generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "panel": report["panel"],
-        "count": len(entries),
-        "pages": report["pages"],
-        "items": [
-            {
-                "number": e.number,
-                "kind": e.kind,
-                "source": e.source,
-                "frame": e.frame_index,
-                "crop": e.crop_tag,
-            }
-            for e in entries
-        ],
-    }
-    with open(os.path.join(args.out, "index.json"), "w", encoding="utf-8") as handle:
-        json.dump(index, handle, ensure_ascii=False, indent=2)
-
-    # Self-report the two situations that can silently cost the run a panel:
-    # cells built from holds of 2 frames or fewer (lost at lower sampling
-    # rates), plus cross-file candidate pairs that passed the coarse gate yet
-    # read as different in the decisive comparison.
-    suspected = short_cells
-    if seen is not None:
-        suspected += seen.gate_mismatches
-
-    report["cells"] = len(entries)
-    report["suspected_misses"] = suspected
-    report["elapsed_seconds"] = round(time.time() - started, 1)
-    with open(os.path.join(args.out, "report.json"), "w", encoding="utf-8") as handle:
-        json.dump(report, handle, ensure_ascii=False, indent=2)
-
-    artifacts = sum(1 for e in entries if e.kind == "artifact")
-    _log("")
-    _log("done in %.1fs" % report["elapsed_seconds"])
-    _log("  %d panels (%d artifacts, %d material)" % (len(entries), artifacts, len(entries) - artifacts))
-    _log("  %d sheets -> %s" % (len(pages), os.path.abspath(args.out)))
-    if report["duplicates_dropped"]:
-        _log("  %d duplicate holds dropped" % report["duplicates_dropped"])
-    if suspected:
-        _log("  %d suspected misses self-reported in report.json" % suspected)
-    return 0
+    except (cv2.error, RuntimeError) as exc:
+        _log("error: %s" % exc)
+        return 1
+    except ValueError as exc:
+        _log("error: %s" % exc)
+        return 2
 
 
 if __name__ == "__main__":
