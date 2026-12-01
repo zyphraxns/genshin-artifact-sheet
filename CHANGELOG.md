@@ -4,6 +4,22 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- An optional macOS double-click launcher (`launcher/`): pick or drop recordings,
+  sheets land next to the recording and open in Finder. It calls whatever `gas` is
+  on `PATH` and contains no machine-specific paths, so it works for anyone who
+  installed the tool normally.
+
+### Changed
+
+- Install docs now cover a real user instead of only a source checkout:
+  `uv tool install .` (writes `gas` to `~/.local/bin`), plus `pipx`, `pip install
+  --user` and `pip install -e .` for editing. `CONTRIBUTING.md` keeps the
+  `uv sync` route for development.
+
 ## [0.2.0] - 2026-12-01
 
 ### Fixed
