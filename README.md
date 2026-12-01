@@ -6,7 +6,7 @@ Nothing is read, so nothing can be misread.
 </p>
 
 <p align="center">
-  <img src="docs/sheet-page.png" alt="One output sheet: eight artifact detail panels in a four-column grid, each with a numbered header" width="880">
+  <img src="docs/sheet-page.png" alt="An output sheet: numbered artifact detail panels in a grid" width="880">
 </p>
 
 <p align="center">
@@ -21,18 +21,19 @@ Nothing is read, so nothing can be misread.
 
 ## What you get
 
-One recording of 90 artifacts came out as 12 sheets like the one above. Every cell
+One recording of 90 artifacts came out as 15 sheets like the one above. Every cell
 carries a number in the order the artifacts appeared, so two people can talk about
 "#47" and mean the same thing.
 
 <p align="center">
-  <img src="docs/sheet-overview.png" alt="Twelve sheet thumbnails in a grid: the whole 90-artifact recording seen at once" width="880">
+  <img src="docs/sheet-overview.png" alt="Sheet thumbnails in a grid: the whole 90-artifact recording seen at once" width="880">
 </p>
 
 Next to the sheets, the output directory holds:
 
 - `overview.png`: every sheet as a thumbnail, so one glance shows whether something is missing
-- `index.json`: the source video and frame number behind each cell
+- `index.json`: for each cell its number, seconds into the source video, a stable content fingerprint, and whether it was trimmed; `report.json` also records `suspected_misses` when overlaps look suspicious
+- `index.html`: a single self-contained page to browse every cell with its number and fingerprint (no external JS/CSS)
 - `report.json`: the detected panel rectangle, how many holds were found, how many duplicates were dropped, how long it took
 
 Each cell keeps the main stat, every substat, the set name, and both the 2-piece and
@@ -71,14 +72,16 @@ use one of the OCR tools above.
    rectangle over about 25 evenly spaced frames.
 2. **Find the holds.** Only the panel rectangle is piped out of ffmpeg, at 15 fps.
    Two consecutive frames count as still when their mean absolute difference is at
-   most 1.5, and a run of at least 4 still frames (0.27 s) is a hold. A resting
-   artifact usually shows up as 6 to 8 still frames (0.4 to 0.5 s), so the threshold
-   is low enough to catch a quick scroll that barely pauses. The sharpest frame in
+   most 1.5, and a run of at least 2 still frames is a hold. A resting artifact
+   usually shows up as 6 to 8 still frames (0.4 to 0.5 s at 15 fps), so the threshold
+   is low enough to catch a quick scroll that barely pauses. The floor is counted in
+   frames, not seconds — see the fps note under Limitations. The sharpest frame in
    the run wins.
-3. **Drop duplicates.** Two panels are the same artifact when less than 0.6% of the
+3. **Drop duplicates.** Two panels are the same artifact when less than 0.45% of the
    pixels in their identity band differ by more than 30 gray levels. The identity
-   band is the main stat, rarity, level badge and substats, the top 15% to 50% of the
-   panel height. One display of an artifact is pixel-identical to the next; two
+   band is the main stat, rarity, level badge and substats, the top 15% to 65% of the
+   panel height. Panels recorded at different resolutions are first normalised to a
+   common canvas, so a duplicate still matches across window-size changes. One display of an artifact is pixel-identical to the next; two
    different artifacts of the same set and slot always differ on a substat glyph. A
    cheap 123×240 gate skips the full-resolution comparison for obviously different
    panels.
@@ -90,9 +93,12 @@ use one of the OCR tools above.
 ## Install
 
 ```sh
-git clone https://github.com/zyphraxns/genshin-artifact-sheet.git
-cd genshin-artifact-sheet
+# This tool is local-only; there is no public repository to clone.
+# From a checkout of the source tree:
 uv run gas --help
+
+# Then point it at a recording:
+uv run gas recording.mp4 -o out
 ```
 
 `uv` creates the environment and installs numpy and opencv on the first run. Without
@@ -133,28 +139,41 @@ in and does not sort afterwards.
 | `videos...` | required | one or more screen recordings |
 | `-o, --out` | `out` | output directory |
 | `--panel X,Y,W,H` | detected | panel rectangle, for when auto-detection picks the wrong box |
-| `--fps` | 15 | sampling rate |
-| `--columns` | 4 | columns per sheet |
-| `--per-sheet` | 8 | cells per sheet |
-| `--cell-width` | 460 | cell width in pixels |
+| `--fps` | 15 | sampling rate (see Limitations; below ~10 will miss artifacts) |
+| `--columns` | 3 | columns per sheet |
+| `--per-sheet` | 6 | cells per sheet |
+| `--cell-width` | 492 | cell width in pixels |
 | `--max-edge` | 1568 | downscale a sheet so its longer side fits this |
-| `--dedup-ratio` | 0.006 | share of strongly differing pixels under which two panels count as the same artifact |
-| `--keep-duplicates` | off | disable deduplication |
+| `--keep-duplicates` | off | disable deduplication (the dedup threshold is fixed at 0.45%) |
 | `--keep-material`, `--drop-material` | keep | include or skip enhancement material panels |
 | `--no-overview` | off | skip `overview.png` |
 
 ## Limitations
 
 - The panel is located from geometry, so an unusual UI scale or a hand-edited HUD may
-  need `--panel`. Every run prints the rectangle it detected; check that first if the
-  sheets look wrong.
+  need `--panel`. Every run prints the rectangle it detected; and a `--panel` outside
+  the video bounds is now rejected outright instead of silently cropping the wrong area.
 - Panels keep the order they appear in. If the recording scrolls back and forth,
   deduplication keeps the first occurrence.
-- Deduplication is strict on purpose. Two different artifacts of the same set and slot
-  differ only in a few glyphs, and dropping a real artifact is much worse than keeping
-  a duplicate.
-- The lore text is cut deliberately. To keep it, raise `CUT_MARGIN` in `crop.py` and
-  cut at a fixed percentage instead.
+- **`--fps` is a sampling rate, not a timer.** A hold must last at least 2 sampled
+  frames; at low sampling rates a brief pause can disappear. On the reference 15 fps
+  recording the cutoff sits around 10 fps — below that, artifacts are silently missed.
+  Sped-up recordings need a higher `--fps` (e.g. 30) to compensate. The `seconds` field
+  in `index.json` is computed with the fps you passed, so pass the real sampling rate.
+- **Numbering is stable across `--drop-material`.** Material panels keep their number
+  slot and appear in `index.json` with `dropped: true`; the surviving artifacts keep
+  the same numbers as a `--keep-material` run. `seconds` is the midpoint of the hold
+  (start + length/2) divided by fps, so it is close to but not exactly `frame / fps`.
+- Deduplication is strict on purpose, and now also works across window resolutions.
+  Two different artifacts of the same set and slot differ only in a few glyphs, so
+  dropping a real artifact is much worse than keeping a duplicate. If multiple
+  recordings overlap at a seam, a partly-seen artifact there may produce one extra
+  cell: the seam is handled by a time-boundary rule, but a half hold that has no
+  complete version in the other recording can still slip through. `report.json`
+  records `suspected_misses` for such overlaps; check the overview sheet when joining
+  clips.
+- The lore text is cut deliberately; a cell kept whole because its content filled the
+  frame is marked with `*` and `untrimmed: true` in `index.json`.
 - Tested on macOS with one 1920×1200 recording captured through GeForce NOW. Linux and
   Windows should work, since nothing here depends on the OS, but nobody has tried yet.
 

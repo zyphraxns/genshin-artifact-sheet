@@ -4,6 +4,46 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-01
+
+### Fixed
+
+- A hold only needs 2 sampled frames instead of 4, so a quick scroll or a lightly
+  sped-up recording no longer silently drops artifacts (the cutoff was around 10 fps
+  on the reference 15 fps recording).
+- Deduplication now normalises panels to a common canvas before comparing, so the same
+  artifact recorded at a different window resolution is recognised. The identity band
+  extends to 65% of panel height and the duplicate threshold is 0.45%, which together
+  catch substat differences below the old 50% band without merging different artifacts.
+- `--panel` outside the video bounds is rejected, and bad option values, missing ffmpeg,
+  and failed detection exit with a short `error:` line instead of a raw traceback.
+- Rerunning into an existing output directory clears stale sheets and indexes first.
+
+### Changed
+
+- Default layout is 3 columns × 6 cells (cell width 492), raising real per-cell pixels
+  by roughly 13–29% at the same 1568px sheet limit; pages carry a footer and whole,
+  untrimmed panels are marked with `*`.
+- `--drop-material` now keeps numbering stable: material slots stay reserved and are
+  recorded with `dropped: true` in `index.json`, so “#47” means the same artifact.
+- The `--dedup-ratio` flag was removed; use `--keep-duplicates` to disable dedup.
+
+### Added
+
+- `index.json` items carry `seconds` (hold midpoint ÷ fps) and a stable content
+  `fingerprint`, so a cell can be referenced across sampling rates.
+- A single-file `index.html` for browsing every cell with its number, seconds, and
+  fingerprint.
+- `report.json` records `suspected_misses` for suspicious overlaps when joining clips.
+- README (EN/中文) and CONTRIBUTING now document the fps semantics, numbering rules,
+  and the seam limitation instead of a dead clone link.
+
+### Known gaps
+
+- Overlapping clips can still yield one extra cell at a seam when an artifact is only
+  half visible and has no complete version in the other clip; this is reported, not
+  silently dropped.
+
 ## [0.1.0] - 2026-12-01
 
 First release.

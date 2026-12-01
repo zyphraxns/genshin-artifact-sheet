@@ -29,8 +29,8 @@ If the run crashed, the traceback is enough.
 ## Development
 
 ```sh
-git clone https://github.com/zyphraxns/genshin-artifact-sheet.git
-cd genshin-artifact-sheet
+# This tool is local-only; there is no public repository to clone.
+# From a checkout of the source tree:
 uv sync
 uv run gas --help
 ```
@@ -65,7 +65,7 @@ than `cli.py`:
 
 There is no test suite yet. If you want to add one, a short recording that covers
 the awkward cases is the useful fixture: a five-line 4-piece bonus, a single-line
-1-piece, a panel that rests for only 4 frames, and the same artifact shown twice.
+1-piece, a panel that rests for only 2 frames, and the same artifact shown twice.
 
 ## Pull requests
 

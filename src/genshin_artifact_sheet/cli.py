@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import os
 import sys
@@ -127,6 +128,21 @@ def _save_debug_frame(out_dir: str, path: str) -> Optional[str]:
     return target
 
 
+def _clean_outputs(out_dir: str) -> None:
+    """Remove stale artifacts from an earlier run into the same directory."""
+    stale = glob.glob(os.path.join(out_dir, "artifacts_*.png"))
+    stale += glob.glob(os.path.join(out_dir, "debug-frame-*.png"))
+    for name in ("overview.png", "index.json", "report.json", "index.html"):
+        path = os.path.join(out_dir, name)
+        if os.path.exists(path):
+            stale.append(path)
+    for path in stale:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -147,6 +163,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     started = time.time()
     os.makedirs(args.out, exist_ok=True)
+    _clean_outputs(args.out)
     try:
         entries: List[Entry] = []
         report = {

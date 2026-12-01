@@ -1,6 +1,6 @@
 [project]
 name = "genshin-artifact-sheet"
-version = "0.1.0"
+version = "0.2.0"
 description = "Turn a screen recording of the Genshin Impact artifact inventory into a clean image contact sheet. No OCR."
 readme = "README.md"
 requires-python = ">=3.9"
