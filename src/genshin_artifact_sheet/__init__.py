@@ -8,4 +8,4 @@ No OCR is involved: the panel is located geometrically, held frames are found
 by motion, and duplicates are removed with a perceptual fingerprint.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
