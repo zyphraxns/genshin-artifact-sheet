@@ -1,0 +1,22 @@
+[project]
+name = "genshin-artifact-sheet"
+version = "0.1.0"
+description = "Turn a screen recording of the Genshin Impact artifact inventory into a clean image contact sheet. No OCR."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "zyphraxns" }]
+dependencies = [
+    "numpy",
+    "opencv-python-headless>=4.5",
+]
+
+[project.scripts]
+gas = "genshin_artifact_sheet.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/genshin_artifact_sheet"]
