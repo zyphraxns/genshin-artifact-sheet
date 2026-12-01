@@ -82,10 +82,10 @@ use one of the OCR tools above.
    pixels in their identity band differ by more than 30 gray levels. The identity
    band is the main stat, rarity, level badge and substats, the top 15% to 65% of the
    panel height. Panels recorded at different resolutions are first normalised to a
-   common canvas, so a duplicate still matches across window-size changes. One display of an artifact is pixel-identical to the next; two
-   different artifacts of the same set and slot always differ on a substat glyph. A
-   cheap 123×240 gate skips the full-resolution comparison for obviously different
-   panels.
+   common canvas, so a duplicate still matches across window-size changes. One display
+   of an artifact is pixel-identical to the next; two different artifacts of the same
+   set and slot always differ on a substat glyph. A cheap 123×240 gate skips the
+   full-resolution comparison for obviously different panels.
 4. **Trim each panel.** The cut is decided per panel, never by a fixed percentage.
    Find the green set-name line, then the first body line that is flush left, which
    is the lore paragraph, and cut just above it.
