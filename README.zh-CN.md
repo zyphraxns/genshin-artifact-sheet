@@ -32,7 +32,8 @@
 除了这些页，输出目录里还有：
 
 - `overview.png`：每张页的缩略总览，一眼看出有没有漏
-- `index.json`：每格的编号、来自视频第几秒、稳定的内容指纹、是否被整块保留；`report.json` 还会在重叠可疑时记 `suspected_misses`
+- `index.json`：每格的编号、来自视频第几秒、稳定的内容指纹、是否被整块保留；
+  `report.json` 还会在重叠可疑时记 `suspected_misses`
 - `index.html`：单文件索引页，打开就能按编号和指纹浏览每一格（无外部 JS/CSS）
 - `report.json`：检测到的面板矩形、找到多少次停留、去掉多少重复、耗时多少
 
@@ -79,34 +80,82 @@
 
 ## 安装
 
-目前还没有发布到包索引，从源码目录安装：
+这个包还没发到 PyPI，所以每条路都是从 clone 开始：
 
 ```sh
 git clone https://github.com/zyphraxns/genshin-artifact-sheet
 cd genshin-artifact-sheet
+```
 
-# 建一个独立环境，并把 gas 装到 ~/.local/bin：
+### 什么都不装，先试一下
+
+只想先看看输出什么样、不想让任何东西进 `PATH` 的话：
+
+```sh
+uv run gas recording.mp4 -o out
+```
+
+`uv run` 会在 checkout 里建一个 `.venv/`，从那里跑 `gas`。`PATH` 不动，也不会往
+系统里装东西，把文件夹删掉就等于全部撤销。代价是你得待在这个目录里，或者指明它在哪：
+
+```sh
+uv run --project /path/to/genshin-artifact-sheet gas recording.mp4 -o out
+```
+
+`uvx` 是同一思路的单次版，连 `.venv` 都不留：
+
+```sh
+uvx --from . gas recording.mp4 -o out
+```
+
+`uv run` 和 `uvx` 都会往 uv 的下载缓存里写东西（路径用 `uv cache dir` 看），否则
+那约 30MB 的 numpy 和 opencv 安装包每次都得重下一遍。想要「一点都不留」，加
+`--no-cache`：它下到临时目录，命令一结束就丢：
+
+```sh
+uv run --no-cache gas recording.mp4 -o out
+```
+
+### 装成 `gas` 随处可用
+
+```sh
 uv tool install .
-
 gas recording.mp4 -o out
 ```
 
-`uv tool install .` 会把 numpy 和 opencv 装进一个私有环境，再在 `~/.local/bin`
-放一个 `gas` 可执行文件——于是在任何目录都能直接敲 `gas`，也不会污染项目目录。
-如果这个目录还不在 `PATH` 里，uv 会把该敲的命令（`uv tool update-shell`）直接
-打印出来。
+它会在 `~/.local/bin` 放一个 `gas` 可执行文件，在 `~/.local/share/uv/tools/` 下建一个
+给 numpy、opencv 用的私有环境，另外还有 uv 自己的下载缓存。系统自带的 Python 完全
+不动。如果 `~/.local/bin` 还不在 `PATH` 里，uv 会把该敲的那一条命令
+（`uv tool update-shell`）打印出来。
 
-其他几种装法都行：
+**这一步是可逆的。** `uv tool uninstall genshin-artifact-sheet` 会把可执行文件和私有
+环境一起删掉。唯一撤不回来的是你的 shell 配置文件——而那只有在你亲自跑
+`uv tool update-shell` 时才会被改动。
 
-| 你有什么 | 跑什么 | `gas` 在 PATH 上吗 |
+### 每条路各写了什么、怎么撤
+
+| 装法 | 写了什么 | 怎么撤 |
 | --- | --- | --- |
-| uv，只想先试试 | `uv run gas recording.mp4 -o out` | 不在，每次都要带 `uv run` |
-| pipx | `pipx install .` | 在 |
-| 普通 python | `python -m pip install --user .` | 一般会（`~/.local/bin`） |
-| 要边改边跑 | `python -m pip install -e .` | 在，且改完立刻生效 |
+| `uv run gas ...` | checkout 里的 `.venv/` | 删掉 checkout |
+| `uvx --from . gas ...` | 一份缓存，无任何可执行文件 | `uv cache clean` |
+| `uv tool install .` | `~/.local/bin/gas` 和一个私有环境 | `uv tool uninstall <name>` |
+| `pipx install .` | `~/.local/bin/gas` 和一个私有环境 | `pipx uninstall <name>` |
+| `pip install --user .` | 你的 user site-packages | `pip uninstall <name>` |
+| `pip install -e .` | 同上，但是可编辑安装 | `pip uninstall <name>` |
 
-`PATH` 里要有 ffmpeg：macOS 用 `brew install ffmpeg`，Debian 和 Ubuntu 用
-`apt install ffmpeg`。
+`<name>` 就是 `genshin-artifact-sheet`；user site-packages 在哪儿，可以用
+`python -m site --user-site` 打印出来。
+
+如果连 `$HOME` 都不想让碰，可以装进一个临时目录、用 `PYTHONPATH` 指过去——不碰
+`PATH`、不碰 site-packages、也就没有要卸载的东西：
+
+```sh
+python -m pip install --target /tmp/gas-vendor .
+PYTHONPATH=/tmp/gas-vendor python -m genshin_artifact_sheet recording.mp4 -o out
+```
+
+不管走哪条路，`PATH` 里都要有 ffmpeg：macOS 用 `brew install ffmpeg`，Debian 和
+Ubuntu 用 `apt install ffmpeg`。
 
 ## 用法
 
@@ -133,7 +182,9 @@ gas day1.mp4 day2.mp4 -o out
 
 之后双击桌面上的 **Genshin Artifact Sheets**（或者把录屏拖到它上面）。产物会落在
 录屏同目录的 `<录屏名>-sheets`，跑完自动打开 Finder。它只是 `gas` 外面的一层
-壳，里面没有任何本机专属路径，别人按正常方式装好工具后也能直接用。
+壳，里面没有任何本机专属路径，别人按正常方式装好工具后也能直接用。因为它调的是
+`PATH` 上的 `gas`，所以只适用于「装成随处可用」那条路；上面 `uv run` 和 `uvx`
+两条路都不会把 `gas` 放进 `PATH`。
 
 ### 录制建议
 

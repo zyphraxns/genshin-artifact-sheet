@@ -32,10 +32,15 @@ entries appeared, so two people can talk about "#47" and mean the same thing.
 
 Next to the sheets, the output directory holds:
 
-- `overview.png`: every sheet as a thumbnail, so one glance shows whether something is missing
-- `index.json`: for each cell its number, seconds into the source video, a stable content fingerprint, and whether it was trimmed; `report.json` also records `suspected_misses` when overlaps look suspicious
-- `index.html`: a single self-contained page to browse every cell with its number and fingerprint (no external JS/CSS)
-- `report.json`: the detected panel rectangle, how many holds were found, how many duplicates were dropped, how long it took
+- `overview.png`: every sheet as a thumbnail, so one glance shows whether something
+  is missing
+- `index.json`: for each cell its number, seconds into the source video, a stable
+  content fingerprint, and whether it was trimmed; `report.json` also records
+  `suspected_misses` when overlaps look suspicious
+- `index.html`: a single self-contained page to browse every cell with its number and
+  fingerprint (no external JS/CSS)
+- `report.json`: the detected panel rectangle, how many holds were found, how many
+  duplicates were dropped, how long it took
 
 Each cell keeps the main stat, every substat, the set name, and both the 2-piece and
 4-piece bonus. The lore paragraph under the bonuses is cut, because it takes up half
@@ -93,34 +98,85 @@ use one of the OCR tools above.
 
 ## Install
 
-There is no published package yet, so install from a checkout of the source tree.
+Nothing is on PyPI, so every route starts from a checkout:
 
 ```sh
 git clone https://github.com/zyphraxns/genshin-artifact-sheet
 cd genshin-artifact-sheet
+```
 
-# Builds an isolated environment and puts `gas` in ~/.local/bin:
+### Try it without installing anything
+
+If you want to see the output before letting a tool onto your `PATH`:
+
+```sh
+uv run gas recording.mp4 -o out
+```
+
+`uv run` builds the environment inside the checkout (a `.venv/` folder) and runs
+`gas` from there. Nothing is added to your `PATH`, nothing is installed system-wide,
+and deleting the folder undoes all of it. The only cost is that you have to be in that
+folder, or point at it:
+
+```sh
+uv run --project /path/to/genshin-artifact-sheet gas recording.mp4 -o out
+```
+
+`uvx` is the same idea for a single command, without keeping even a `.venv`:
+
+```sh
+uvx --from . gas recording.mp4 -o out
+```
+
+Both `uv run` and `uvx` still fill `uv`'s download cache (`uv cache dir` prints where),
+because otherwise the ~30 MB of numpy and opencv wheels would be fetched again every
+time. If you want a run that touches nothing at all, add `--no-cache` — it downloads
+to a temporary directory that is discarded when the command exits:
+
+```sh
+uv run --no-cache gas recording.mp4 -o out
+```
+
+### Install it so `gas` works from anywhere
+
+```sh
 uv tool install .
-
 gas recording.mp4 -o out
 ```
 
-`uv tool install .` installs numpy and opencv into a private environment and drops a
-`gas` executable in `~/.local/bin`, so it runs from any directory and does not touch
-the project checkout. If that directory is not on your `PATH` yet, uv prints exactly
-one command to fix it (`uv tool update-shell`).
+This puts the `gas` executable in `~/.local/bin` and a private environment for numpy
+and opencv under `~/.local/share/uv/tools/`. Your system Python is untouched, and uv
+keeps its own download cache alongside them. If `~/.local/bin` is not on your `PATH`
+yet, uv prints the one command that fixes it (`uv tool update-shell`).
 
-Other ways in, all supported:
+**It is reversible.** `uv tool uninstall genshin-artifact-sheet` removes the
+executable and the environment. The single thing it cannot undo is your shell profile,
+and that only changes if you run `uv tool update-shell` yourself.
 
-| You have | Run | `gas` on PATH? |
+### What each route writes, and how to undo it
+
+| Route | What it creates | Undo |
 | --- | --- | --- |
-| uv, just trying it out | `uv run gas recording.mp4 -o out` | no, per run |
-| pipx | `pipx install .` | yes |
-| plain python | `python -m pip install --user .` | usually, `~/.local/bin` |
-| a checkout you keep editing | `python -m pip install -e .` | yes, and edits take effect |
+| `uv run gas ...` | `.venv/` inside the checkout | delete the checkout |
+| `uvx --from . gas ...` | a cached build, no executable | `uv cache clean` |
+| `uv tool install .` | `~/.local/bin/gas` and a private env | `uv tool uninstall <name>` |
+| `pipx install .` | `~/.local/bin/gas` and a private env | `pipx uninstall <name>` |
+| `pip install --user .` | your user site-packages | `pip uninstall <name>` |
+| `pip install -e .` | user site-packages, editable | `pip uninstall <name>` |
 
-ffmpeg has to be on `PATH`: `brew install ffmpeg` on macOS, `apt install ffmpeg` on
-Debian and Ubuntu.
+`<name>` is `genshin-artifact-sheet`, and `python -m site --user-site` prints the
+site-packages directory.
+
+If even `$HOME` is off limits, install into a throwaway directory and point
+`PYTHONPATH` at it — no `PATH` entry, no site-packages, nothing to uninstall:
+
+```sh
+python -m pip install --target /tmp/gas-vendor .
+PYTHONPATH=/tmp/gas-vendor python -m genshin_artifact_sheet recording.mp4 -o out
+```
+
+Every route needs ffmpeg on `PATH`: `brew install ffmpeg` on macOS,
+`apt install ffmpeg` on Debian and Ubuntu.
 
 ## Usage
 
@@ -150,7 +206,9 @@ shortcut on your Desktop:
 Then double-click **Genshin Artifact Sheets** (or drop recordings onto it). Files go
 to `<recording>-sheets` next to the recording and open in Finder when the run ends.
 It is a thin wrapper around `gas` and contains no machine-specific paths, so it works
-on any Mac that installed the tool the normal way.
+on any Mac that installed the tool the normal way. Because it calls `gas` from your
+`PATH`, it is for the install route; the `uv run` and `uvx` routes above never put
+`gas` there.
 
 ### Recording tips
 

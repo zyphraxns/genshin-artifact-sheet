@@ -29,10 +29,10 @@ First public release.
 - `--drop-material` now keeps numbering stable: material slots stay reserved and are
   recorded with `dropped: true` in `index.json`, so “#47” means the same artifact.
 - The `--dedup-ratio` flag was removed; use `--keep-duplicates` to disable dedup.
-- Install docs address a real user rather than only a source checkout: `uv tool install
-  .` (writes `gas` to `~/.local/bin`), plus `pipx`, `pip install --user`, and
-  `pip install -e .` for editing. `CONTRIBUTING.md` keeps the `uv sync` route for
-  development.
+- Install docs are split by how much you are willing to install: a no-install route
+  (`uv run`, `uvx`, `uv run --no-cache`), an install route (`uv tool install .`,
+  which writes `gas` to `~/.local/bin`), and a table of what each route creates
+  and how to undo it. `CONTRIBUTING.md` keeps the `uv sync` route for development.
 
 ### Added
 

@@ -16,6 +16,10 @@ uv tool install .          # makes `gas` available on PATH
 ./launcher/install-macos-launcher.sh   # optional: Desktop shortcut
 ```
 
+The launcher resolves `gas` through `PATH`, so it only works with an install route
+that puts it there. `uv run gas` and `uvx --from . gas` deliberately do not, and the
+launcher says `gas is not on your PATH` if you try.
+
 Nothing here edits your `PATH` or your shell profile. Re-running the script is
 safe; it overwrites the Desktop copy.
 
