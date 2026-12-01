@@ -25,6 +25,7 @@ class Entry:
     kind: str
     crop_tag: str
     image: object
+    hold: "detect.Hold" = None
 
 
 def _log(message: str) -> None:
@@ -58,13 +59,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="downscale a sheet so its longer side fits this (default: 1568)",
     )
     parser.add_argument(
-        "--dedup-ratio",
-        type=float,
-        default=detect.DUP_RATIO,
-        help="share of strongly differing pixels under which two panels count "
-        "as the same artifact (default: %(default)s)",
-    )
-    parser.add_argument(
         "--keep-duplicates",
         action="store_true",
         help="disable deduplication (every hold becomes a cell)",
@@ -91,7 +85,6 @@ def process_video(
     path: str,
     rect,
     fps: float,
-    dedup_ratio: float,
     keep_duplicates: bool,
     seen: Optional[detect.Deduplicator],
 ) -> Tuple[List[detect.Hold], int, int]:
@@ -134,10 +127,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "pages": [],
     }
 
-    seen = None if args.keep_duplicates else detect.Deduplicator(ratio=args.dedup_ratio)
+    seen = None if args.keep_duplicates else detect.Deduplicator()
 
     number = 0
-    for path in args.videos:
+    short_cells = 0
+    for idx, path in enumerate(args.videos):
         _log("[%s]" % os.path.basename(path))
         if args.panel:
             rect = panel.parse_rect(args.panel)
@@ -148,15 +142,39 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if report["panel"] is None:
             report["panel"] = list(rect)
 
+        if seen is not None:
+            seen.begin_file(idx == 0, idx == len(args.videos) - 1)
         kept, found, duplicates = process_video(
-            path, rect, args.fps, args.dedup_ratio, args.keep_duplicates, seen
+            path, rect, args.fps, args.keep_duplicates, seen
         )
         _log("  %d holds, %d new, %d duplicate" % (found, len(kept), duplicates))
         report["duplicates_dropped"] += duplicates
 
+        # The first/last kept hold of a recording that sits mid-run lands on a
+        # seam; a short one is likely a panel the capture cut off. Mark it so
+        # a complete sighting from a sibling recording can stand in for it, and
+        # count it as a suspected miss candidate (it disappears at lower
+        # sampling rates).
+        if seen is not None:
+            for pos, hold in enumerate(kept):
+                seen.note_short_boundary(hold, pos == 0, pos == len(kept) - 1)
+        short_cells += sum(
+            1 for hold in kept if hold.length <= detect.Deduplicator.SEAM_SHORT
+        )
+
         for hold in kept:
-            trimmed, tag = crop_mod.trim(hold.frame)
-            artifact = detect.is_artifact(hold.frame)
+            frame = hold.frame
+            source = os.path.basename(path)
+            if seen is not None:
+                complete = seen.complete_version(hold)
+                if complete is not None:
+                    # This cell is a half panel cut off at a seam and a sibling
+                    # recording shows the whole thing: prefer the complete one.
+                    complete_index, complete_hold = complete
+                    frame = complete_hold.frame
+                    source = os.path.basename(args.videos[complete_index])
+            trimmed, tag = crop_mod.trim(frame)
+            artifact = detect.is_artifact(frame)
             if not artifact and not args.keep_material:
                 report["materials_dropped"] += 1
                 continue
@@ -164,11 +182,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             entries.append(
                 Entry(
                     number=number,
-                    source=os.path.basename(path),
+                    source=source,
                     frame_index=hold.start,
                     kind="artifact" if artifact else "material",
                     crop_tag=tag,
                     image=trimmed,
+                    hold=hold,
                 )
             )
 
@@ -226,7 +245,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     with open(os.path.join(args.out, "index.json"), "w", encoding="utf-8") as handle:
         json.dump(index, handle, ensure_ascii=False, indent=2)
 
+    # Self-report the two situations that can silently cost the run a panel:
+    # cells built from holds of 2 frames or fewer (lost at lower sampling
+    # rates), plus cross-file candidate pairs that passed the coarse gate yet
+    # read as different in the decisive comparison.
+    suspected = short_cells
+    if seen is not None:
+        suspected += seen.gate_mismatches
+
     report["cells"] = len(entries)
+    report["suspected_misses"] = suspected
     report["elapsed_seconds"] = round(time.time() - started, 1)
     with open(os.path.join(args.out, "report.json"), "w", encoding="utf-8") as handle:
         json.dump(report, handle, ensure_ascii=False, indent=2)
@@ -238,6 +266,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     _log("  %d sheets -> %s" % (len(pages), os.path.abspath(args.out)))
     if report["duplicates_dropped"]:
         _log("  %d duplicate holds dropped" % report["duplicates_dropped"])
+    if suspected:
+        _log("  %d suspected misses self-reported in report.json" % suspected)
     return 0
 
 

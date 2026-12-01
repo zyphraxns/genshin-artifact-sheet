@@ -32,20 +32,25 @@ GATE_MAD = 6.0
 
 # Stage two is decisive: count pixels whose gray level differs by more than
 # STRONG_DIFF_LEVEL, over the band that identifies an artifact (main stat,
-# rarity, level badge, substats -- 15% to 50% of the panel height).
+# rarity, level badge, substats -- 15% to 65% of the panel height).
 #
-# Measured on 24 candidate pairs: the same display is pixel-identical
-# (ratio 0.000, the video encoder reproduces a static panel exactly), while the
-# closest *different* artifacts of the same set and slot sit at 0.0129. 0.006
-# keeps a 2x margin on both sides.
+# Measured on candidate pairs: the same display is pixel-identical (ratio ~0,
+# the video encoder reproduces a static panel exactly), while the closest
+# *different* artifacts of the same set and slot sit around 0.0129. 0.0045
+# keeps a >=2x margin below that while still catching a changed substat line
+# that lands in the 54-65% region the old 0.50 band missed entirely.
 STRONG_DIFF_LEVEL = 30
-DUP_RATIO = 0.006
+DUP_RATIO = 0.0045
 
 # The band compared by the dedupe, as a fraction of panel height. Above it lies
 # the title bar (identical for every artifact of a set), below it the set
-# bonuses and flavour text (identical for every artifact of a set).
+# bonuses and flavour text (identical for every artifact of a set). The bottom
+# edge sits at 0.65: the green set-name line runs at ~46% and the trailing
+# substats just below it, so a 0.50 floor left those lines out of the
+# comparison and two artifacts that differed only in their last substat read
+# as the same panel.
 IDENTITY_TOP = 0.15
-IDENTITY_BOTTOM = 0.50
+IDENTITY_BOTTOM = 0.65
 
 
 @dataclass
@@ -57,6 +62,12 @@ class Hold:
     frame: np.ndarray
     sharpness: float = 0.0
     coarse: Optional[np.ndarray] = field(default=None, repr=False)
+    # True when this hold is short and sits on a recording seam (first hold of
+    # a non-first file, or last hold of a non-last file), so the capture may
+    # have cut its panel off. The merge self-reports such holds in
+    # suspected_misses; when a complete version of the same panel arrives from
+    # a sibling recording, the sheet prefers that frame over the truncated one.
+    boundary_short: bool = field(default=False, repr=False)
 
 
 def coarse(panel: np.ndarray) -> np.ndarray:
@@ -148,22 +159,96 @@ class Deduplicator:
     One instance can span several videos, which is what makes a multi-video
     run collapse overlapping recordings into a single numbered series. Only the
     coarse gate signature is retained per kept artifact, so memory stays small.
+
+    The instance also tracks the two situations where a recording seam can
+    silently cost the run a panel, and exposes them for the suspected-miss
+    report: short holds that sit on a file boundary (``short_boundary``), and
+    cross-file candidate pairs that pass the coarse gate yet read as
+    different in the decisive comparison (``gate_mismatches``).
     """
+
+    # A hold is "short" when it lasts no more than this many frames; such a
+    # hold at a recording seam is the shape of a panel the capture cut off.
+    SEAM_SHORT = 2
 
     def __init__(self, ratio: float = DUP_RATIO, gate: float = GATE_MAD) -> None:
         self.ratio = ratio
         self.gate = gate
         self.kept: List[Hold] = []
+        self._kept_file: List[int] = []
+        self._file_index = 0
+        self._is_first = True
+        self._is_last = True
+        # Cross-file candidate pairs that pass the coarse gate yet read as
+        # different in the decisive comparison: a real duplicate hidden behind
+        # a half-cell at a recording seam would live here, so the count feeds
+        # the suspected-miss report.
+        self._gate_mismatches = 0
+        # Kept holds that are short and sit on a recording seam; the prime
+        # suspects for a silently truncated artifact.
+        self._short_boundary: List[Hold] = []
+        # id(short seam hold) -> (video position, hold) of the longer cross-file
+        # version of the same panel, sighted later and dropped as its
+        # duplicate, so the sheet can show the complete panel instead of the
+        # half. The position is the 0-based index into the video list the CLI
+        # passed the frames through in.
+        self._complete_version: "dict[int, Tuple[int, Hold]]" = {}
+
+    def begin_file(self, is_first: bool = True, is_last: bool = True) -> None:
+        """Advance to the next video and remember whether it touches a seam."""
+        self._file_index += 1
+        self._is_first = is_first
+        self._is_last = is_last
+
+    @property
+    def gate_mismatches(self) -> int:
+        """Cross-file candidates that passed the coarse gate but read as different."""
+        return self._gate_mismatches
+
+    @property
+    def short_boundary(self) -> List[Hold]:
+        """Kept short holds that sit on a file seam (suspected misses)."""
+        return self._short_boundary
+
+    def note_short_boundary(self, hold: Hold, is_first: bool, is_last: bool) -> None:
+        """Mark a kept hold that is short and lands on a recording seam."""
+        if hold.boundary_short:
+            return
+        at_seam = (is_first and not self._is_first) or (is_last and not self._is_last)
+        if at_seam and hold.length <= self.SEAM_SHORT:
+            hold.boundary_short = True
+            self._short_boundary.append(hold)
+
+    def complete_version(self, hold: Hold) -> Optional[Tuple[int, Hold]]:
+        """Longer cross-file version of a seam-truncated panel, when one was
+        sighted and dropped as this hold's duplicate: ``(file index, hold)``,
+        or None when the short hold is the only sighting of the panel."""
+        return self._complete_version.get(id(hold))
 
     def offer(self, hold: Hold) -> bool:
         """Return True when this hold is new and should become a cell."""
         hold.coarse = coarse(hold.frame)
-        for other in self.kept:
+        duplicate = False
+        for other, other_file in zip(self.kept, self._kept_file):
             if float(np.abs(hold.coarse - other.coarse).mean()) > self.gate:
                 continue
             if strong_diff_ratio(hold.frame, other.frame) <= self.ratio:
-                return False
+                duplicate = True
+                if (
+                    other.boundary_short
+                    and hold.length > other.length
+                    and other_file != self._file_index
+                ):
+                    # A truncated seam cell was already kept from another file
+                    # and this longer sighting is its complete version.
+                    self._complete_version[id(other)] = (self._file_index - 1, hold)
+                break
+            if other_file != self._file_index:
+                self._gate_mismatches += 1
+        if duplicate:
+            return False
         self.kept.append(hold)
+        self._kept_file.append(self._file_index)
         return True
 
 
