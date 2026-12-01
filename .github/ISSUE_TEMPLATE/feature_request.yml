@@ -1,0 +1,25 @@
+name: Feature request
+description: Something the tool should do and does not
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This tool deliberately does not read game text. Requests that need OCR,
+        or a machine-readable stats export, are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: Describe the situation, not the solution you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: What you do instead today
+      description: Flags, a second video, manual editing, anything.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like it to do

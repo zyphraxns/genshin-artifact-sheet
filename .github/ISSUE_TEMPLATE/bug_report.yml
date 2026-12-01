@@ -1,0 +1,42 @@
+name: Bug report
+description: A cell is wrong, missing, or the run crashed
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A recording that reproduces it is worth more than a description of it.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What went wrong
+      description: Which cell number, and what should it have been?
+      placeholder: "#12 shows a different artifact than the one at 4.0s in the recording."
+    validations:
+      required: true
+  - type: textarea
+    id: panel
+    attributes:
+      label: Detected panel rectangle
+      description: The run prints it. Paste the line, and say whether --panel with the same rectangle still reproduces it.
+      placeholder: "panel: 1308,119,492,960"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, ffmpeg version
+      placeholder: "macOS 15.2, Python 3.12, ffmpeg 7.1"
+    validations:
+      required: true
+  - type: input
+    id: recording
+    attributes:
+      label: Recording resolution and game window
+      placeholder: "1920x1200, full window, GeForce NOW"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Run output or traceback
+      render: shell
