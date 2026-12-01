@@ -20,7 +20,7 @@ MAD_THRESHOLD = 1.5
 # A hold must last at least this many frames. A resting artifact shows up as a
 # 6-8 frame still run at 15 fps (0.4-0.5 s); 4 keeps a margin for a slightly
 # faster scroll without letting compression flicker become a cell.
-MIN_HOLD_FRAMES = 4
+MIN_HOLD_FRAMES = 2
 
 # Deduplication works in two stages.
 #
@@ -72,7 +72,20 @@ def strong_diff_ratio(a: np.ndarray, b: np.ndarray) -> float:
     moves a few thousand pixels a lot. Counting only the big moves, and only
     over the part of the panel that carries text, separates the two cases far
     better than any whole-image average.
+
+    Panels may arrive at different resolutions (a downscaled video feed vs the
+    full-res capture). Normalize both to the smaller of the two sizes -- shrinking
+    is lossless-ish, while upscaling invents edge ringing that reads as a change --
+    so a same artifact shown at two scales compares as equal instead of an
+    automatic 1.0 mismatch.
     """
+    if a.shape[:2] != b.shape[:2]:
+        h = min(a.shape[0], b.shape[0])
+        w = min(a.shape[1], b.shape[1])
+        if a.shape[:2] != (h, w):
+            a = cv2.resize(a, (w, h), interpolation=cv2.INTER_AREA)
+        if b.shape[:2] != (h, w):
+            b = cv2.resize(b, (w, h), interpolation=cv2.INTER_AREA)
     h = a.shape[0]
     ya, yb = int(h * IDENTITY_TOP), int(h * IDENTITY_BOTTOM)
     ga = cv2.cvtColor(a[ya:yb], cv2.COLOR_BGR2GRAY).astype(np.int16)
